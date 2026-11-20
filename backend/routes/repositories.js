@@ -1,7 +1,8 @@
 import { Router } from "express";
 import Repository from "../models/Repository.js";
 import { parseGithubUrl, getRepoInfo, getTree, getFile } from "../services/github.js";
-
+import Chat from "../models/Chat.js";
+import { askRag } from "../services/rag.js";
 const router = Router();
 
 router.post("/", async (req, res) => {
@@ -48,5 +49,37 @@ router.get("/:id/files", async (req, res) => {
     res.status(err.response?.status || 500).json({ error: err.message });
   }
 });
+// send questions
+router.post("/:id/chat", async (req, res) => {
+  try {
+    const { question } = req.body;
+    if (!question) return res.status(400).json({ error: "question is required" });
 
+    const repo = await Repository.findById(req.params.id);
+    if (!repo) return res.status(404).json({ error: "Not found" });
+
+    const result = await askRag(repo, question);
+
+    let chat = await Chat.findOne({ repositoryId: repo._id });
+    if (!chat) chat = new Chat({ repositoryId: repo._id, messages: [] });
+
+    chat.messages.push({ role: "user", content: question });
+    chat.messages.push({
+      role: "assistant",
+      content: result.answer,
+      sources: result.sources,
+    });
+    await chat.save();
+
+    res.json({ answer: result.answer, sources: result.sources });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// chat history
+router.get("/:id/chat", async (req, res) => {
+  const chat = await Chat.findOne({ repositoryId: req.params.id });
+  res.json(chat ? chat.messages : []);
+});
 export default router;
