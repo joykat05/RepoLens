@@ -1,0 +1,14 @@
+[
+  {"question": "How are passwords hashed?", "relevant": ["auth.py:hash_password"]},
+  {"question": "Where do user sessions expire?", "relevant": ["auth.py:get_user_from_token", "auth.py"]},
+  {"question": "What happens when a card payment fails?", "relevant": ["orders.py:place_order", "payments.py:charge_card"]},
+  {"question": "How does the payment provider retry on network errors?", "relevant": ["payments.py:charge_card"]},
+  {"question": "Where is stock checked before adding to cart?", "relevant": ["cart.py:add_to_cart"]},
+  {"question": "which tables are created in the database schema", "relevant": ["db.py:init_schema"]},
+  {"question": "How do I log in through the HTTP API?", "relevant": ["web/api.js"]},
+  {"question": "How is an email address validated?", "relevant": ["utils/validators.py:validate_email"]},
+  {"question": "How do I run the project?", "relevant": ["README.md"]},
+  {"question": "What is the session lifetime setting?", "relevant": ["config.yaml", "auth.py"]},
+  {"question": "How is the cart total calculated?", "relevant": ["cart.py:cart_total_cents"]},
+  {"question": "How can I refund a transaction?", "relevant": ["payments.py:refund"]}
+]

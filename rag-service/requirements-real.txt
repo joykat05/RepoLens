@@ -1,0 +1,4 @@
+# swap-in real components (all optional)
+torch            # UniXcoder embedder
+transformers     # UniXcoder embedder
+chromadb         # ChromaDB vector store

@@ -1,0 +1,8 @@
+# never commit these
+.env
+venv/
+.venv/
+.repolens_data/
+__pycache__/
+*.pyc
+.pytest_cache/

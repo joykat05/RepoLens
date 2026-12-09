@@ -1,0 +1,7 @@
+# Use Python 3.11 (tested). See TEAMMATES.md Step 0.
+# core (dummy mode runs on just these)
+numpy>=1.26
+fastapi>=0.110
+uvicorn>=0.29
+httpx>=0.27
+pytest>=8.0

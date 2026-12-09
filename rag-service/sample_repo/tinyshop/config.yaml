@@ -1,0 +1,9 @@
+database:
+  path: tinyshop.sqlite3
+session:
+  lifetime_minutes: 30
+  secret_env: TINYSHOP_SECRET
+payments:
+  provider_url: https://payments.example.com/v1/charge
+  currency: INR
+  retry_attempts: 3
