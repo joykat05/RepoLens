@@ -11,6 +11,10 @@ const repositorySchema = new mongoose.Schema(
       enum: ["pending", "indexing", "ready", "failed"],
       default: "pending",
     },
+    error: String,
+    files: Number,
+    chunks: Number,
+    commitId: String,
   },
   { timestamps: true }
 );
