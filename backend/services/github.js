@@ -9,7 +9,14 @@ const gh = axios.create({
     }),
   },
 });
-
+gh.get("/user")
+  .then(({ data }) => {
+    console.log("GitHub authenticated:", data.login);
+  })
+  .catch((err) => {
+    console.log("GitHub auth error:", err.response?.status);
+    console.log("GitHub error:", err.response?.data?.message);
+  });
 export function parseGithubUrl(url) {
   const m = url.match(/github\.com\/([^/]+)\/([^/#?]+)/i);
   if (!m) return null;
