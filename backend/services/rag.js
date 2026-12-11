@@ -17,6 +17,7 @@ export async function ingestRepo(repo) {
     owner: repo.owner,
     name: repo.name,
     branch: repo.defaultBranch,
+        branch: repo.branch || repo.defaultBranch,
   });
   return data; // { repo_id, status: "indexing" }
 }

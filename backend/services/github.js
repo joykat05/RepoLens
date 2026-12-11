@@ -21,14 +21,24 @@ export async function getRepoInfo(owner, repo) {
   return data;
 }
 
+// branch exist karti hai ya nahi (404 aaye to nahi hai)
+export async function getBranch(owner, repo, branch) {
+  const { data } = await gh.get(`/repos/${owner}/${repo}/branches/${branch}`);
+  return data;
+}
+
 export async function getTree(owner, repo, branch) {
+  const b = await getBranch(owner, repo, branch);
+  const treeSha = b.commit.commit.tree.sha;
   const { data } = await gh.get(
-    `/repos/${owner}/${repo}/git/trees/${branch}?recursive=1`
+    `/repos/${owner}/${repo}/git/trees/${treeSha}?recursive=1`
   );
   return data;
 }
 
-export async function getFile(owner, repo, path) {
-  const { data } = await gh.get(`/repos/${owner}/${repo}/contents/${path}`);
+export async function getFile(owner, repo, path, branch) {
+  const { data } = await gh.get(`/repos/${owner}/${repo}/contents/${path}`, {
+    params: branch ? { ref: branch } : {},
+  });
   return Buffer.from(data.content, "base64").toString("utf-8");
 }

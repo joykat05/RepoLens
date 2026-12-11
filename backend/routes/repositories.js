@@ -1,7 +1,13 @@
 import { Router } from "express";
 import Repository from "../models/Repository.js";
 import Chat from "../models/Chat.js";
-import { parseGithubUrl, getRepoInfo, getTree, getFile } from "../services/github.js";
+import {
+  parseGithubUrl,
+  getRepoInfo,
+  getBranch,
+  getTree,
+  getFile,
+} from "../services/github.js";
 import {
   ingestRepo,
   getRagStatus,
@@ -42,20 +48,43 @@ async function syncStatus(repo) {
   return repo;
 }
 
-// repo add karo
+// repo add karo (optional "branch" field ke saath)
 router.post("/", async (req, res) => {
   try {
     const parsed = parseGithubUrl(req.body.url || "");
     if (!parsed) return res.status(400).json({ error: "Invalid GitHub URL" });
 
+    const requestedBranch = (req.body.branch || "").trim();
     const info = await getRepoInfo(parsed.owner, parsed.repo);
+    const branch = requestedBranch || info.default_branch;
 
-    // duplicate check
+    // user ne branch di hai to check karo ki exist karti hai
+    if (requestedBranch) {
+      try {
+        await getBranch(info.owner.login, info.name, branch);
+      } catch (err) {
+        if (err.response?.status === 404) {
+          return res.status(404).json({ error: `Branch "${branch}" nahi mili` });
+        }
+        throw err;
+      }
+    }
+
+    // duplicate check: same repo + same branch
+    const sameBranch = [{ branch }];
+    if (branch === info.default_branch) {
+      sameBranch.push({ branch: { $exists: false } }); // purane records
+    }
     let repo = await Repository.findOne({
       owner: info.owner.login,
       name: info.name,
+      $or: sameBranch,
     });
     if (repo) {
+      if (!repo.branch) {
+        repo.branch = branch;
+        await repo.save();
+      }
       if (repo.status === "failed") repo = await startIngest(repo);
       return res.status(200).json(repo);
     }
@@ -65,6 +94,7 @@ router.post("/", async (req, res) => {
       owner: info.owner.login,
       name: info.name,
       defaultBranch: info.default_branch,
+      branch,
     });
     repo = await startIngest(repo);
     res.status(201).json(repo);
@@ -110,7 +140,9 @@ router.get("/:id/tree", async (req, res) => {
   try {
     const repo = await Repository.findById(req.params.id);
     if (!repo) return res.status(404).json({ error: "Not found" });
-    res.json(await getTree(repo.owner, repo.name, repo.defaultBranch));
+    res.json(
+      await getTree(repo.owner, repo.name, repo.branch || repo.defaultBranch)
+    );
   } catch (err) {
     res.status(err.response?.status || 500).json({ error: err.message });
   }
@@ -121,7 +153,12 @@ router.get("/:id/files", async (req, res) => {
   try {
     const repo = await Repository.findById(req.params.id);
     if (!repo) return res.status(404).json({ error: "Not found" });
-    const content = await getFile(repo.owner, repo.name, req.query.path);
+    const content = await getFile(
+      repo.owner,
+      repo.name,
+      req.query.path,
+      repo.branch || repo.defaultBranch
+    );
     res.json({ path: req.query.path, content });
   } catch (err) {
     res.status(err.response?.status || 500).json({ error: err.message });

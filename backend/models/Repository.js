@@ -6,6 +6,7 @@ const repositorySchema = new mongoose.Schema(
     owner: String,
     name: String,
     defaultBranch: String,
+        branch: String,
     status: {
       type: String,
       enum: ["pending", "indexing", "ready", "failed"],
