@@ -9,6 +9,7 @@ import time
 from .config import Config
 from .embeddings import build_embedder
 from .index import RepoIndex, SyncStats
+from .context import select_context
 from .llm import build_llm
 from .models import Answer, RetrievedChunk
 from .retriever import hybrid_search
@@ -70,7 +71,8 @@ class RepoLensRAG:
 
     def ask(self, repo: str, question: str, top_k: int | None = None, **filters) -> Answer:
         t0 = time.perf_counter()
-        sources = self.retrieve(repo, question, top_k=top_k, **filters)
+        raw = self.retrieve(repo, question, top_k=max(self.cfg.candidates * 2, 20), **filters)
+        sources = select_context(raw, max_units=top_k or self.cfg.top_k, per_unit=self.cfg.chunks_per_unit)
         t1 = time.perf_counter()
         text = self.llm.generate(question, sources)
         t2 = time.perf_counter()

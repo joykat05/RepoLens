@@ -8,7 +8,7 @@ import time
 from dataclasses import dataclass, asdict
 
 from .bm25 import BM25Index
-from .chunker import chunk_file, discover_files, git_commit_id, read_text, sha1
+from .chunker import CHUNKER_VERSION, chunk_file, discover_files, git_commit_id, read_text, sha1
 from .config import Config
 from .embeddings import Embedder
 from .models import Chunk
@@ -111,7 +111,7 @@ class RepoIndex:
             text = read_text(os.path.join(root, rel))
             if text is None:
                 continue
-            current[rel] = sha1(text)
+            current[rel] = sha1(CHUNKER_VERSION + "\n" + text)   # new chunker version => re-index
             texts[rel] = text
         st.files_total = len(current)
 

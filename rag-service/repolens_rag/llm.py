@@ -18,18 +18,19 @@ SYSTEM_PROMPT = (
     "You are RepoLens, an assistant that answers questions about a software repository. "
     "Answer ONLY from the numbered code/doc excerpts provided. Cite excerpts like [1], [2]. "
     "Reference file paths and function names. If the excerpts do not contain the answer, say so "
-    "plainly instead of guessing."
+    "plainly instead of guessing. If the question is broad and the excerpts cover only part of it, "
+    "answer what they show and list which parts are not covered."
 )
 
 
-def build_context(sources: list[RetrievedChunk], max_chars: int = 12000) -> str:
+def build_context(sources: list[RetrievedChunk], max_chars: int = 20000) -> str:
     parts, used = [], 0
     for i, s in enumerate(sources, 1):
         c = s.chunk
         header = f"[{i}] {c.location} ({c.file_type}, {c.kind}{' ' + c.name if c.name else ''})"
         block = f"{header}\n```{c.file_type}\n{c.text}\n```"
         if used + len(block) > max_chars and parts:
-            break
+            continue          # skip this one, a smaller excerpt further down may still fit
         parts.append(block)
         used += len(block)
     return "\n\n".join(parts)

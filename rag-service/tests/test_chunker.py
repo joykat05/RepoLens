@@ -97,3 +97,42 @@ def test_syntax_error_falls_back_to_block():
 
 def test_empty_file_yields_nothing():
     assert chunk_file("r", "e.py", "\n\n", Config()) == []
+
+
+JSX = '''import { useState } from "react";
+
+function App() {
+  const [u, setU] = useState("");
+const handleAnalyze = async (e) => {
+  if (!/^https:\\/\\/github\\.com\\/[^/]+\\/?$/.test(u)) {   // regex with // and [^/]
+    return;
+  }
+  const t = `a ${u} {`;
+};
+
+  return (
+    <div>
+      <h1>Hero headline</h1>
+      <p>Don't break on apostrophes {u}</p>
+    </div>
+  );
+}
+
+export default App;
+'''
+
+
+def test_jsx_nested_handler_and_component_body_are_named_correctly():
+    chunks = chunk_file("r", "src/App.jsx", JSX, Config())
+    by = {(c.name, c.start_line, c.end_line) for c in chunks}
+    assert ("App.handleAnalyze", 5, 10) in by            # only the handler's own lines
+    app = [c for c in chunks if c.name == "App"]
+    assert any("Hero headline" in c.text for c in app)   # JSX return belongs to App, not the handler
+    assert not any("Hero headline" in c.text for c in chunks if c.name == "App.handleAnalyze")
+
+
+def test_long_jsx_component_windows_are_all_named_app():
+    body = "\n".join(f"      <p>row {i}</p>" for i in range(200))
+    src = f"function App() {{\n  const f = () => 1;\n  return (\n    <div>\n{body}\n    </div>\n  );\n}}\n"
+    names = {c.name for c in chunk_file("r", "A.jsx", src, Config())}
+    assert names == {"App", "App.f"}

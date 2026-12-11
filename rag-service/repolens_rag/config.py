@@ -12,6 +12,7 @@ Environment variables (all optional):
     (every variable can also live in a .env file in the folder you start the service from)
     REPOLENS_TOP_K        chunks sent to the LLM       (default: 5)
     REPOLENS_CANDIDATES   candidates per retriever     (default: 20)
+    REPOLENS_CHUNKS_PER_UNIT  max windows of one function/component sent to the LLM (default: 8)
     REPOLENS_RRF_K        reciprocal-rank-fusion const (default: 60)
     REPOLENS_DENSE_WEIGHT / REPOLENS_SPARSE_WEIGHT     (default: 1.0 / 1.0)
 
@@ -56,6 +57,7 @@ class Config:
 
     top_k: int = field(default_factory=lambda: int(_env("REPOLENS_TOP_K", "5")))
     candidates: int = field(default_factory=lambda: int(_env("REPOLENS_CANDIDATES", "20")))
+    chunks_per_unit: int = field(default_factory=lambda: int(_env("REPOLENS_CHUNKS_PER_UNIT", "8")))
     rrf_k: int = field(default_factory=lambda: int(_env("REPOLENS_RRF_K", "60")))
     dense_weight: float = field(default_factory=lambda: float(_env("REPOLENS_DENSE_WEIGHT", "1.0")))
     sparse_weight: float = field(default_factory=lambda: float(_env("REPOLENS_SPARSE_WEIGHT", "1.0")))

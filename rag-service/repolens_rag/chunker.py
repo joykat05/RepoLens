@@ -20,6 +20,10 @@ from pathlib import Path
 from .config import Config
 from .models import Chunk
 
+# Bump this whenever the chunking logic changes: it is mixed into every file hash, so the next
+# sync re-chunks and re-embeds all files even though their content did not change.
+CHUNKER_VERSION = "2"
+
 LANGS = {
     ".py": "python", ".js": "javascript", ".jsx": "javascript", ".mjs": "javascript",
     ".ts": "typescript", ".tsx": "typescript", ".java": "java", ".go": "go",
@@ -106,7 +110,7 @@ def chunk_file(repo: str, rel_path: str, text: str, cfg: Config, commit_id: str 
         units = _markdown_units(lines)
     elif lang in {"javascript", "typescript", "java", "go", "rust", "c", "cpp", "csharp",
                   "ruby", "php", "kotlin", "swift"}:
-        units = _regex_units(lines)
+        units = _regex_units(lines, brace_lang=lang != "ruby")
     else:
         units = [("block", "", 1, len(lines))]
 
@@ -208,7 +212,150 @@ def _markdown_units(lines: list[str]):
 
 
 # ---- Other code languages -------------------------------------------------- #
-def _regex_units(lines: list[str]):
+_REGEX_PREV = set("(,=:[!&|?{};")
+
+
+def _skip_regex(line: str, i: int) -> int:
+    """`line[i]` is a '/' that starts a regex literal. Return the index after it
+    (or i + 1 if it does not close on this line, i.e. it was a division sign)."""
+    j, in_class = i + 1, False
+    while j < len(line):
+        c = line[j]
+        if c == "\\":
+            j += 2
+            continue
+        if c == "[":
+            in_class = True
+        elif c == "]":
+            in_class = False
+        elif c == "/" and not in_class:
+            return j + 1
+        j += 1
+    return i + 1
+
+
+def _bracket_depths(lines: list[str]) -> list[int]:
+    """Bracket depth ({ ( [) at the END of every line. Strings, template literals, comments and
+    regex literals are skipped, so brackets inside them do not count. Works for JS/TS/JSX and
+    other C-style languages; it is a scanner, not a full parser."""
+    depth, out = 0, []
+    in_block = in_tpl = False
+    prev = ""
+    for line in lines:
+        i, n, quote = 0, len(line), ""
+        while i < n:
+            ch = line[i]
+            nxt = line[i + 1] if i + 1 < n else ""
+            if in_block:
+                if ch == "*" and nxt == "/":
+                    in_block = False
+                    i += 1
+            elif in_tpl:
+                if ch == "\\":
+                    i += 1
+                elif ch == "`":
+                    in_tpl, prev = False, "`"
+            elif quote:                       # a quote never continues past the end of its line
+                if ch == "\\":
+                    i += 1
+                elif ch == quote:
+                    quote, prev = "", ch
+            elif ch == "/" and nxt == "/":
+                break
+            elif ch == "/" and nxt == "*":
+                in_block = True
+                i += 1
+            elif ch in "\"'":
+                quote = ch
+            elif ch == "`":
+                in_tpl = True
+            elif ch == "/" and prev in _REGEX_PREV:
+                i = _skip_regex(line, i) - 1
+                prev = ")"
+            else:
+                if ch in "{([":
+                    depth += 1
+                elif ch in ")}]":
+                    depth -= 1
+                if not ch.isspace():
+                    prev = ch
+            i += 1
+        out.append(depth)
+    return out
+
+
+def _decl_end(lines: list[str], after: list[int], s: int) -> int | None:
+    """0-based index of the line where the declaration starting at line index `s` closes, or None."""
+    base = after[s - 1] if s > 0 else 0
+    opened = False
+    for e in range(s, len(lines)):
+        if after[e] > base:
+            opened = True
+        if after[e] <= base:
+            text = lines[e].rstrip()
+            if not opened and e - s < 3 and not text.endswith(";"):
+                nxt = next((l.strip() for l in lines[e + 1:e + 3] if l.strip()), "")
+                if text.endswith(("=>", "=")) or nxt.startswith("{"):
+                    continue                  # body starts on the next line
+            return e
+    return None
+
+
+def _brace_units(lines: list[str]):
+    """Split by declaration AND by nesting: every line belongs to the innermost declaration that
+    contains it. A big component with a handler inside gives
+        App (header) | App.handleAnalyze | App (the JSX return ...)
+    so a chunk is only named after a function if it really lies inside that function.
+    Returns None if the brackets do not balance (then the caller falls back)."""
+    after = _bracket_depths(lines)
+    spans = []                                  # [start, end, name], 1-based inclusive
+    for i, l in enumerate(lines):
+        m = _DECL.match(l)
+        if not m:
+            continue
+        e = _decl_end(lines, after, i)
+        if e is None:
+            return None
+        spans.append([i + 1, e + 1, m.group(1) or m.group(2)])
+    if not spans:
+        return None
+
+    owner: list[int | None] = [None] * (len(lines) + 2)
+    stack: list[int] = []
+    for idx, sp in enumerate(spans):            # spans are already sorted by start line
+        while stack and spans[stack[-1]][1] < sp[0]:
+            stack.pop()
+        if stack:
+            parent = spans[stack[-1]]
+            if sp[1] > parent[1]:
+                return None                     # overlapping, not nested -> scanner got confused
+            sp[2] = f"{parent[2]}.{sp[2]}"
+        stack.append(idx)
+        for ln in range(sp[0], sp[1] + 1):      # inner spans come later, so they overwrite
+            owner[ln] = idx
+
+    units, ln = [], 1
+    while ln <= len(lines):
+        o, j = owner[ln], ln
+        while j + 1 <= len(lines) and owner[j + 1] == o:
+            j += 1
+        s, e = ln, j
+        while s < e and not lines[s - 1].strip():
+            s += 1
+        while e > s and not lines[e - 1].strip():
+            e -= 1
+        if lines[s - 1].strip():
+            units.append(("module", "", s, e) if o is None else ("function", spans[o][2], s, e))
+        ln = j + 1
+    return units
+
+
+def _regex_units(lines: list[str], brace_lang: bool = True):
+    if brace_lang:
+        units = _brace_units(lines)
+        if units is not None:
+            return units
+    # fallback (non-brace languages, or brackets did not balance): cut at declaration starts only
     marks = []
     for i, l in enumerate(lines):
         m = _DECL.match(l)
