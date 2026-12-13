@@ -9,6 +9,7 @@ import base64
 import json
 import os
 import re
+import logging
 import shutil
 import subprocess
 import threading
@@ -21,6 +22,9 @@ from .pipeline import RepoLensRAG, _safe
 _URL = re.compile(r"github\.com[/:]([A-Za-z0-9_.-]+)/([A-Za-z0-9_.-]+?)(?:\.git)?/?$")
 _OWNER = re.compile(r"^[A-Za-z0-9_.-]+$")
 _BRANCH = re.compile(r"^[A-Za-z0-9_][A-Za-z0-9_./-]*$")
+
+
+log = logging.getLogger("repolens")
 
 
 class IngestError(Exception):
@@ -122,6 +126,7 @@ class IngestManager:
         except (IngestError, GitHubError) as e:
             self._write(repo_id, status="failed", error=self._redact(str(e))[:500], finished_at=time.time())
         except Exception as e:  # noqa: BLE001 - anything must end as status=failed
+            log.exception("ingest of %s failed", repo_id)      # full traceback in the service terminal
             self._write(repo_id, status="failed", error=self._redact(f"unexpected error: {e}")[:500],
                         finished_at=time.time())
 

@@ -25,6 +25,21 @@ class GitHubError(Exception):
     """User-facing GitHub/API failure (not found, rate limited, too large, ...)."""
 
 
+def _swap_dir(staging: str, dest: str) -> None:
+    """Put `staging` in place of `dest`. On Windows the old `dest` can be locked for a moment
+    (antivirus, Explorer, an editor) and then rmtree/os.replace fail with 'WinError 5 Access is
+    denied', so retry, and as a last resort copy the files over instead of renaming the folder."""
+    for attempt in range(5):
+        shutil.rmtree(dest, ignore_errors=True)
+        try:
+            os.replace(staging, dest)
+            return
+        except OSError:
+            time.sleep(0.4 * (attempt + 1))
+    shutil.rmtree(dest, ignore_errors=True)
+    shutil.copytree(staging, dest, dirs_exist_ok=True)
+
+
 class GitHubClient:
     def __init__(self, cfg: Config):
         self.cfg = cfg
@@ -108,8 +123,7 @@ class GitHubClient:
             staging = os.path.join(tmp, "out")
             os.makedirs(staging)
             n = self._extract(archive, staging)
-            shutil.rmtree(dest, ignore_errors=True)
-            os.replace(staging, dest)
+            _swap_dir(staging, dest)
         return n
 
     def _extract(self, archive: str, out_dir: str) -> int:
